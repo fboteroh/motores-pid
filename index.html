@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulador de motores paso a paso y DC · MC4012</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--tx:#14202b;--mut:#566474;--bd:#d3dae2;--ac:#c0392b;--a2:#1f6feb;--on:#f0a21a;--nc:#d0352b;--sc:#2a6fdb;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e141b;--card:#17202a;--tx:#e6ebf2;--mut:#93a0b3;--bd:#2c3746;--ac:#e0483a;--a2:#4c8dff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e141b;--card:#17202a;--tx:#e6ebf2;--mut:#93a0b3;--bd:#2c3746;--ac:#e0483a;--a2:#4c8dff;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header,nav,main{max-width:1100px;margin:auto;padding-left:16px;padding-right:16px}
+header{padding-top:16px}
+h1{margin:0;font-size:1.45rem;letter-spacing:-.01em}
+header p{margin:2px 0 0;color:var(--mut);font-size:.85rem}
+nav{display:flex;gap:6px;margin-top:12px}
+.tab{flex:1;padding:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.tab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding-top:12px;padding-bottom:28px}
+section{display:none}section.on{display:block}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;min-width:0}
+canvas{width:100%;display:block}
+.cap{font-size:.78rem;color:var(--mut);margin:4px 0 8px}
+label{display:block;font-size:.85rem;color:var(--mut);margin-top:10px}label b{color:var(--tx);float:right}
+input[type=range]{width:100%;accent-color:var(--ac)}
+select{width:100%;padding:7px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.b{padding:8px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit;cursor:pointer;touch-action:manipulation}
+.b.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.ro{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;margin-top:12px}
+.k{background:var(--bg);border-radius:8px;padding:6px 8px;font-size:.75rem;color:var(--mut)}
+.k b{display:block;font-size:1rem;color:var(--tx);font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:.85rem;text-align:center}
+td,th{border:1px solid var(--bd);padding:3px}
+tr.on td{background:var(--on);color:#000}
+h3{margin:0 0 6px;font-size:1rem}
+p,li{font-size:.88rem;margin:4px 0}ul{padding-left:18px;margin:4px 0}
+.eq{font-family:ui-monospace,Menlo,monospace;background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.82rem}
+.bad{color:var(--ac)}
+</style></head><body>
+<header><h1>Motores paso a paso y motores DC</h1>
+<p>MC4012 · Sensores y Actuadores · Ingeniería Mecánica · Universidad EAFIT</p></header>
+<nav><button class="tab on" data-t="st">Motor paso a paso</button><button class="tab" data-t="dc">Motor DC</button></nav>
+<main>
+
+<section id="st" class="on">
+<div class="g">
+ <div class="card">
+  <canvas id="cs"></canvas>
+  <p class="cap">Bobinas encendidas en ámbar. La línea punteada marca el campo magnético del estator; el rotor (imán N/S) intenta alinearse con él.</p>
+  <canvas id="ct"></canvas>
+  <p class="cap">Secuencia de activación de las fases en los últimos pasos (el más reciente a la derecha).</p>
+ </div>
+ <div class="card">
+  <label>Modo de excitación<select id="md"><option value="wave">Onda: una fase a la vez</option><option value="full" selected>Paso completo: dos fases a la vez</option><option value="half">Medio paso: alterna una y dos fases</option><option value="micro">Micropasos: corriente sinusoidal en A y B</option></select></label>
+  <label>Micropasos por paso completo<select id="ms"><option>4</option><option selected>8</option><option>16</option></select></label>
+  <label>Motor<select id="sp"><option value="200">200 pasos/rev (1,8°), tipo NEMA 17</option><option value="48">48 pasos/rev (7,5°)</option><option value="20">20 pasos/rev (18°), tipo PM de impresora</option></select></label>
+  <label>Frecuencia de pasos <b id="fqv"></b></label><input type="range" id="fq" min="0" max="350" value="150">
+  <label>Par de carga (% del par de retención) <b id="ldv"></b></label><input type="range" id="ld" min="0" max="100" value="20">
+  <div class="btns"><button class="b p" id="bRun">Girar</button><button class="b" id="bDir">Sentido: horario</button><button class="b" id="bStep">Un paso</button><button class="b" id="bRst">Reiniciar</button></div>
+  <div class="ro">
+   <div class="k">Pasos dados<b id="r1"></b></div><div class="k">Ángulo del eje<b id="r2"></b></div>
+   <div class="k">Ángulo por paso<b id="r3"></b></div><div class="k">rpm teóricas<b id="r4"></b></div>
+   <div class="k">rpm reales<b id="r5"></b></div><div class="k">Error de posición<b id="r6"></b></div>
+   <div class="k">Sincronismo<b id="r7"></b></div>
+  </div>
+ </div>
+</div>
+<div class="g">
+ <div class="card" style="max-height:340px;overflow:auto"><h3>Tabla de secuencia</h3><table><thead><tr><th>Paso</th><th>A</th><th>B</th><th>A′</th><th>B′</th></tr></thead><tbody id="tb"></tbody></table></div>
+ <div class="card"><h3>Ideas para explorar</h3>
+ <ul>
+  <li>Sube la frecuencia con carga alta: pasada cierta velocidad el motor pierde sincronismo y el error de posición crece en múltiplos de cuatro pasos.</li>
+  <li>A baja frecuencia observa la oscilación del rotor tras cada paso (sistema subamortiguado) y cómo mejora al subir la fricción de carga.</li>
+  <li>Compara paso completo y medio paso: el ángulo por paso se reduce a la mitad con la misma frecuencia, así que las rpm también.</li><li>En micropasos las corrientes de A y B son sinusoidales (en la tabla aparecen como porcentaje de la corriente nominal). Con carga, el eje queda retrasado respecto al campo y la posición real ya no coincide con la comandada: la resolución es mayor, la exactitud no.</li>
+ </ul>
+ <p><span class="eq">N = 360° / θpaso</span> · <span class="eq">rpm = 60·f / N</span> · <span class="eq">f = pasos por segundo</span></p>
+ <p>En un motor real de 200 pasos/rev el rotor tiene 50 dientes: un ciclo eléctrico completo (4 pasos) equivale a 7,2° mecánicos. El simulador dibuja el ángulo eléctrico y calcula el ángulo del eje con esa relación.</p>
+ <p>Para accionarlo se usa un controlador: ULN2003 (unipolar), L298N o puente H discreto (bipolar), o drivers como A4988 y DRV8825 que añaden micropasos y limitación de corriente.</p></div>
+</div>
+</section>
+
+<section id="dc">
+<div class="g">
+ <div class="card">
+  <canvas id="cd"></canvas>
+  <p class="cap">Vista axial: el campo B va de N a S. La corriente sale (⊙) o entra (⊗) del plano y el conmutador la invierte al pasar por la zona neutra.</p>
+  <canvas id="cpw"></canvas>
+  <p class="cap">Señal PWM: el voltaje medio en el motor es duty × V.</p>
+ </div>
+ <div class="card">
+  <label>Voltaje de la fuente <b id="vsv"></b></label><input type="range" id="vs" min="0" max="24" step=".5" value="12">
+  <label>Ciclo útil PWM (duty) <b id="duv"></b></label><input type="range" id="du" min="0" max="100" value="100">
+  <label>Par de carga <b id="tlv"></b></label><input type="range" id="tl" min="0" max="150" value="20">
+  <label>Resistencia del devanado R <b id="rrv"></b></label><input type="range" id="rr" min="0.5" max="10" step=".1" value="2">
+  <label>Inercia del rotor y la carga J <b id="jjv"></b></label><input type="range" id="jj" min="10" max="500" value="100">
+  <label>Modo de control<select id="cm"><option value="0">Lazo abierto: voltaje y duty manuales</option><option value="1">PID de velocidad con encoder</option><option value="2">PID de posición con encoder</option></select></label>
+  <label>Consigna <b id="refv"></b></label><input type="range" id="ref" min="-100" max="100" value="50">
+  <label>Kp <b id="kpv"></b></label><input type="range" id="kp" min="0" max="100" value="30">
+  <label>Ki <b id="kiv"></b></label><input type="range" id="ki" min="0" max="100" value="20">
+  <label>Kd <b id="kdv"></b></label><input type="range" id="kd" min="0" max="100" value="0">
+  <label>Encoder en cuadratura<select id="enc"><option value="100">100 cuentas/rev</option><option value="400">400 cuentas/rev</option><option value="1000" selected>1000 cuentas/rev</option><option value="4000">4000 cuentas/rev</option></select></label>
+  <label><input type="checkbox" id="sqw"> Consigna en onda cuadrada (alterna con 0 cada 2 s)</label>
+  <label><input type="checkbox" id="dst"> Perturbación automática de carga (alterna cada 3 s)</label>
+  <label>Escalón de carga <b id="dlv"></b></label><input type="range" id="dl" min="0" max="100" value="40">
+  <label>Regla de sintonía<select id="zr"><option value="2">PID de Ziegler-Nichols</option><option value="1">PI de Ziegler-Nichols</option><option value="0">P de Ziegler-Nichols</option></select></label>
+  <div class="btns"><button class="b p" id="bAt">Auto-sintonía (relé + Ziegler-Nichols)</button><button class="b" id="bMr">Reiniciar métricas</button></div>
+  <p class="cap" id="atm">Auto-sintonía: parte con el motor en reposo, elige PID de velocidad o de posición y usa un encoder de 1000 cuentas/rev o más.</p>
+  <div class="btns"><button class="b p" id="bPol">Invertir polaridad</button><button class="b" id="bHold">Mantener: bloquear rotor</button><button class="b" id="bRst2">Reiniciar</button></div>
+  <div class="ro">
+   <div class="k">Velocidad<b id="d1"></b></div><div class="k">Corriente<b id="d2"></b></div>
+   <div class="k">Par electromagnético<b id="d3"></b></div><div class="k">FEM inducida<b id="d4"></b></div>
+   <div class="k">Voltaje medio<b id="d8"></b></div><div class="k">Potencia eléctrica<b id="d5"></b></div>
+   <div class="k">Potencia mecánica<b id="d6"></b></div><div class="k">Eficiencia<b id="d7"></b></div><div class="k">Cuentas del encoder<b id="d9"></b></div><div class="k">Variable medida<b id="d10"></b></div><div class="k">Error de control<b id="d11"></b></div><div class="k">IAE ∫|e|dt<b id="d12"></b></div><div class="k">Pico de |e|<b id="d13"></b></div><div class="k">Carga aplicada<b id="d14"></b></div><div class="k">Tiempo de prueba<b id="d15"></b></div>
+  </div>
+ </div>
+</div>
+<div class="g">
+ <div class="card"><canvas id="cp"></canvas><p class="cap">Respuesta en el tiempo (5 s): velocidad en azul, corriente en rojo; cada curva se escala por separado.</p></div>
+ <div class="card"><canvas id="cq"></canvas><p class="cap">Curva par–velocidad: la recta azul es el motor con el voltaje actual, la punteada es la carga. El punto rojo es el punto de operación.</p></div>
+</div>
+<div class="g">
+ <div class="card"><h3>Modelo</h3>
+  <p><span class="eq">V = R·i + L·di/dt + Ke·ω</span> (circuito de armadura)</p>
+  <p><span class="eq">J·dω/dt = Kt·i − b·ω − T_L</span> (mecánica)</p>
+  <p><span class="eq">ω₀ = V/Ke</span> · <span class="eq">T_arranque = Kt·V/R</span> · <span class="eq">V̄ = duty·Vs</span></p>
+  <p>Constantes fijas: Kt = Ke = 0,03 N·m/A, L = 2 mH, b = 10⁻⁵ N·m·s.</p><p><span class="eq">u = Kp·e + Ki·∫e·dt − Kd·dy/dt</span>, calculado cada 5 ms. u se limita a ±Vs (saturación) y la integral tiene anti-windup. El encoder cuantiza: la posición es cuentas/resolución y la velocidad se estima con las cuentas de los últimos 20 ms.</p><p>Auto-sintonía: un relé de amplitud d hace oscilar el lazo; con la amplitud a y el periodo Tu de la oscilación, Ku = 4d/(π·a). Ziegler-Nichols: P: Kp = 0,5·Ku; PI: Kp = 0,45·Ku, Ti = Tu/1,2; PID: Kp = 0,6·Ku, Ti = Tu/2, Td = Tu/8.</p></div>
+ <div class="card"><h3>Ideas para explorar</h3>
+ <ul>
+  <li>Arranca desde reposo: la corriente inicial es V/R porque aún no hay FEM. Luego cae a medida que el motor acelera.</li>
+  <li>Sube el par de carga: la velocidad baja, la corriente sube y el punto de operación se desplaza sobre la recta par–velocidad.</li>
+  <li>Mantén bloqueado el rotor unos segundos: toda la potencia eléctrica se disipa en calor (I²R) y la eficiencia es cero.</li>
+  <li>Invierte la polaridad con el motor girando: observa el frenado y la corriente transitoria.</li><li>Activa el PID de velocidad con onda cuadrada y compara Kp solo, Kp+Ki y el efecto de subir la carga: sin integral queda error en régimen permanente.</li><li>En posición, sube Kp sin Kd y verás oscilación; añade Kd para amortiguar. Baja la resolución del encoder a 100 cuentas/rev y observa la cuantización.</li><li>Pulsa la auto-sintonía, activa la onda cuadrada y la perturbación de carga, y compara las reglas P, PI y PID con las métricas IAE y pico de error (reinícialas antes de cada prueba y espera unos 12 s).</li>
+ </ul></div>
+</div>
+<div class="g"><div class="card" style="grid-column:1/-1"><h3>Tabla comparativa de pruebas</h3>
+ <p>Configura un controlador, activa la consigna cuadrada y la perturbación de carga, pulsa “Reiniciar métricas”, deja correr unos 12 s y pulsa “Guardar prueba”. El IAE se mide en rpm·s (velocidad) o °·s (posición). En negrita queda el menor IAE/s de cada modo. La tabla se conserva al recargar la página, si el navegador lo permite.</p>
+ <div class="btns" style="margin:6px 0"><input id="tn" placeholder="Nombre de la prueba (opcional)" style="flex:1;min-width:160px;padding:7px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit"><button class="b p" id="bSv">Guardar prueba</button><button class="b" id="bCsv">Copiar CSV</button><button class="b" id="bClr">Borrar tabla</button></div>
+ <p class="cap" id="rtm"></p>
+ <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Prueba</th><th>Modo</th><th>Kp</th><th>Ki</th><th>Kd</th><th>Encoder</th><th>Condiciones</th><th>t (s)</th><th>IAE</th><th>IAE/s</th><th>Pico |e|</th><th>|u| medio (V)</th></tr></thead><tbody id="rt"></tbody></table></div>
+ <textarea id="csv" readonly rows="5" style="display:none;width:100%;margin-top:8px;padding:7px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:12px ui-monospace,Menlo,monospace"></textarea></div></div>
+</section>
+</main>
+
+<script>
+const $=i=>document.getElementById(i),TAU=Math.PI*2,C={};
+function col(){const s=getComputedStyle(document.documentElement);['--bg','--card','--tx','--mut','--bd','--ac','--a2','--on','--nc','--sc'].forEach(k=>C[k]=s.getPropertyValue(k).trim())}
+function fit(c,lw,lh){const d=devicePixelRatio||1,w=c.clientWidth,h=w*lh/lw;c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+'px';const x=c.getContext('2d');x.setTransform(w*d/lw,0,0,w*d/lw,0,0);x.lineCap='round';return x}
+function bind(id,fn,fmt){const e=$(id),o=$(id+'v');const u=()=>{fn(+e.value);o.textContent=fmt(+e.value)};e.oninput=u;u()}
+const fx=(v,n=1)=>v.toFixed(n).replace('.',',');
+let tab='st';
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t===b));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===tab))});
+
+/* ---------- Motor paso a paso ---------- */
+const SEQ={wave:{m:['1000','0100','0010','0001'],off:0,d:90},full:{m:['1100','0110','0011','1001'],off:45,d:90},half:{m:['1000','1100','0100','0110','0010','0011','0001','1001'],off:0,d:45}};
+SEQ.micro={m:[],off:0,d:11.25};
+function setMs(n){SEQ.micro.d=90/n;SEQ.micro.m=Array(4*n).fill(0)}setMs(8);
+const S={mode:'full',dir:1,run:false,fv:40,i:0,th:0,tt:0,w:0,acc:0,hist:[],spr:200,ld:.2};
+const sq=()=>SEQ[S.mode],R2D=180/Math.PI;
+function curAt(i){const q=sq(),n=q.m.length;if(S.mode=='micro'){const a=i*q.d/R2D,c=Math.cos(a),s=Math.sin(a);return[Math.max(c,0),Math.max(s,0),Math.max(-c,0),Math.max(-s,0)].map(v=>v<1e-9?0:v)}return[...q.m[((i%n)+n)%n]].map(Number)}
+const mask=()=>curAt(S.i);
+function stepOnce(){S.i+=S.dir;S.tt=(sq().off+S.i*sq().d)/R2D;S.hist.push(mask());if(S.hist.length>20)S.hist.shift()}
+function rstS(){S.i=0;S.tt=sq().off/R2D;S.th=S.tt;S.w=0;S.acc=0;S.hist=[mask()]}
+function buildTb(){const mc=S.mode=='micro';$('tb').innerHTML=sq().m.map((m,j)=>'<tr><td>'+(j+1)+'</td>'+curAt(j).map(b=>'<td>'+(mc?Math.round(b*100)+'%':b)+'</td>').join('')+'</tr>').join('')}
+const W0=TAU*40,Z=.08;
+function physS(dt){const n=Math.ceil(dt/4e-5),h=dt/n,L=S.ld*W0*W0;
+ for(let k=0;k<n;k++){if(S.run){S.acc+=h*S.fv;if(S.acc>=1){S.acc-=1;stepOnce()}}
+  S.w+=(-W0*W0*Math.sin(S.th-S.tt)-2*Z*W0*S.w-L*Math.tanh(S.w/3))*h;S.th+=S.w*h}}
+$('md').onchange=e=>{S.mode=e.target.value;rstS();buildTb()};
+$('sp').onchange=e=>S.spr=+e.target.value;
+$('ms').onchange=e=>{setMs(+e.target.value);if(S.mode=='micro'){rstS();buildTb()}};
+bind('fq',v=>S.fv=Math.round(Math.pow(10,v/100)),v=>Math.round(Math.pow(10,v/100))+' pasos/s');
+bind('ld',v=>S.ld=v/100,v=>v+' %');
+$('bRun').onclick=()=>{S.run=!S.run;$('bRun').textContent=S.run?'Detener':'Girar'};
+$('bDir').onclick=()=>{S.dir=-S.dir;$('bDir').textContent='Sentido: '+(S.dir>0?'horario':'antihorario')};
+$('bStep').onclick=stepOnce;$('bRst').onclick=rstS;
+function drawS(){const c=$('cs');if(!c.clientWidth)return;const x=fit(c,400,400),m=mask(),lab=['A','B','A′','B′'];
+ for(let k=0;k<4;k++){x.save();x.translate(200,200);x.rotate(k*Math.PI/2);const v=m[k],on=v>.5;
+  x.fillStyle=C['--mut'];x.fillRect(-12,-125,24,48);x.fillRect(-28,-84,56,9);
+  x.fillStyle=C['--bd'];x.fillRect(-36,-190,72,60);x.globalAlpha=v;x.fillStyle=C['--on'];x.fillRect(-36,-190,72,60);x.globalAlpha=1;x.strokeStyle=C['--mut'];x.lineWidth=1.5;x.strokeRect(-36,-190,72,60);
+  x.strokeStyle=on?'#000':C['--mut'];x.globalAlpha=.45;for(let j=0;j<5;j++){x.beginPath();x.moveTo(-36,-184+j*12);x.lineTo(36,-184+j*12);x.stroke()}x.globalAlpha=1;x.restore();
+  const a=k*Math.PI/2;x.fillStyle=on?'#000':C['--tx'];x.font='bold 20px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText(lab[k],200+160*Math.sin(a),200-160*Math.cos(a))}
+ const phi=S.th-Math.PI/2;
+ x.beginPath();x.moveTo(200,200);x.arc(200,200,64,phi-Math.PI/2,phi+Math.PI/2);x.fillStyle=C['--nc'];x.fill();
+ x.beginPath();x.moveTo(200,200);x.arc(200,200,64,phi+Math.PI/2,phi+1.5*Math.PI);x.fillStyle=C['--sc'];x.fill();
+ x.fillStyle='#fff';x.font='bold 20px system-ui';x.fillText('N',200+38*Math.sin(S.th),200-38*Math.cos(S.th));x.fillText('S',200-38*Math.sin(S.th),200+38*Math.cos(S.th));
+ x.setLineDash([6,5]);x.strokeStyle=C['--tx'];x.lineWidth=2;x.beginPath();x.moveTo(200,200);x.lineTo(200+105*Math.sin(S.tt),200-105*Math.cos(S.tt));x.stroke();x.setLineDash([])}
+function drawT(){const c=$('ct');if(!c.clientWidth)return;const x=fit(c,400,125),N=20,w0=30,cw=(400-w0-4)/N,L=['A','B','A′','B′'];
+ x.font='bold 13px system-ui';x.textBaseline='middle';
+ for(let k=0;k<4;k++){const y=4+k*30;x.fillStyle=C['--mut'];x.fillText(L[k],6,y+11);x.fillStyle=C['--bd'];x.fillRect(w0,y+23,400-w0-4,1.5);
+  S.hist.forEach((h,j)=>{if(h[k]>.01){const hh=22*h[k];x.fillStyle=C['--on'];x.fillRect(w0+(N-S.hist.length+j)*cw+.5,y+22-hh,cw-1,hh)}})}}
+function infoS(){const q=sq(),stepMech=q.d/90*360/S.spr,lag=(S.tt-S.th)/(q.d/R2D);
+ $('r1').textContent=S.i;$('r2').textContent=fx(S.th*R2D/90*360/S.spr)+'°';$('r3').textContent=fx(stepMech,2)+'°';
+ $('r4').textContent=S.run?fx(S.fv*stepMech/6,1):'0,0';$('r5').textContent=fx(S.w*R2D/90*360/S.spr/6,1);
+ $('r6').textContent=fx(lag,1)+' pasos';const ok=Math.abs(S.tt-S.th)<Math.PI;$('r7').textContent=ok?'Sí':'Perdido';$('r7').className=ok?'':'bad';
+ const n=q.m.length,cur=((S.i%n)+n)%n;[...$('tb').children].forEach((tr,j)=>tr.classList.toggle('on',j===cur))}
+
+/* ---------- Motor DC ---------- */
+const K=.03,LH=.002,BF=1e-5;
+const D={V:12,du:100,pol:1,TL:20,R:2,J:100,i:0,w:0,th:0,hold:false,t:0,hist:[],mode:0,ref:50,kp:30,ki:20,kd:0,cpr:1000,sqw:false,u:0,ig:0,ac:0,ch:[0,0,0,0],ym:0,e:0,rs:0,pm:0,iae:0,pk:0,tm:0,ue:0,at:null,dst:false,dl:40};
+const vm=()=>D.mode?D.u:D.pol*D.V*D.du/100;
+const TS=.005,SC={kp:[5e-4,1e-3],ki:[.02,5e-3],kd:[2e-5,5e-5]},CNT=()=>Math.floor(D.th/TAU*D.cpr);
+const TLe=()=>D.TL+(D.dst&&Math.floor(D.t/3)%2?D.dl:0);
+const refV=()=>D.sqw&&Math.floor(D.t/2)%2?0:D.ref/100*(D.mode==1?3000:720);
+function atune(ym){const A=D.at,m=D.mode-1;A.n++;if(A.r==null)A.r=m?ym:0;const e=A.r-ym;A.pk=Math.max(A.pk,Math.abs(e));
+ const sg=e>A.eps?1:e<-A.eps?-1:A.sg;if(sg!=A.sg){A.sg=sg;A.T.push(A.n*TS);A.P.push(A.pk);A.pk=0}
+ D.u=Math.max(-D.V,Math.min(D.V,A.sg*A.d));D.ym=ym;D.e=e;D.rs=A.r;const n=A.T.length;
+ if(n>=12){const Tu=(A.T[n-1]-A.T[n-5])/2,a=(A.P[n-1]+A.P[n-2]+A.P[n-3]+A.P[n-4])/4,Ku=4*A.d/(Math.PI*a),z=+$('zr').value,g=z==2?[.6*Ku,1.2*Ku/Tu,.075*Ku*Tu]:z==1?[.45*Ku,.54*Ku/Tu,0]:[.5*Ku,0,0];
+  ['kp','ki','kd'].forEach((id,j)=>{$(id).value=Math.min(100,Math.round(g[j]/SC[id][m]));$(id).oninput()});
+  D.at=null;D.ig=0;D.pm=ym;mrst();$('bAt').textContent=AT0;
+  $('atm').textContent='Auto-sintonía lista: Ku = '+fx(Ku,4)+', Tu = '+fx(Tu,3)+' s. Resultado: Kp = '+fx(g[0],4)+', Ki = '+fx(g[1],3)+', Kd = '+fx(g[2],5)+' (si una ganancia excede el rango del deslizador, queda limitada).'}
+ else if(A.n*TS>10){D.at=null;D.u=0;$('bAt').textContent=AT0;$('atm').textContent='No se obtuvo una oscilación sostenida. Sube la resolución del encoder o el voltaje de la fuente.'}}
+function ctrl(){const c=CNT(),m=D.mode-1,ym=m?c/D.cpr*360:(c-D.ch[0])/D.cpr/(4*TS)*60;D.ch=[D.ch[1],D.ch[2],D.ch[3],c];if(D.at){atune(ym);return}
+ const r=refV(),e=r-ym,kp=D.kp*SC.kp[m],ki=D.ki*SC.ki[m],kd=D.kd*SC.kd[m],dm=(ym-D.pm)/TS;D.pm=ym;
+ let u=kp*e+D.ig-kd*dm;if(Math.abs(u)<D.V||u*e<0)D.ig=Math.max(-D.V,Math.min(D.V,D.ig+ki*e*TS));
+ u=kp*e+D.ig-kd*dm;D.u=Math.max(-D.V,Math.min(D.V,u));D.ym=ym;D.e=e;D.rs=r;D.iae+=Math.abs(e)*TS;D.pk=Math.max(D.pk,Math.abs(e));D.tm+=TS;D.ue+=Math.abs(D.u)*TS}
+function physD(dt){const n=Math.ceil(dt/1e-4),h=dt/n,J=D.J*1e-6,TL=TLe()*1e-3;
+ for(let k=0;k<n;k++){if(D.mode){D.ac+=h;if(D.ac>=TS){D.ac-=TS;ctrl()}}const V=vm();D.i+=(V-D.R*D.i-K*D.w)/LH*h;if(D.hold)D.w=0;else D.w+=(K*D.i-BF*D.w-TL*Math.tanh(D.w/2))/J*h;D.th+=D.w*h}
+ D.t+=dt;D.hist.push({t:D.t,r:D.w*60/TAU,i:D.i,y:D.ym,s:D.mode?D.rs:0,u:D.u});while(D.hist[0].t<D.t-5)D.hist.shift()}
+bind('vs',v=>D.V=v,v=>fx(v)+' V');bind('du',v=>D.du=v,v=>v+' %');bind('tl',v=>D.TL=v,v=>v+' mN·m');
+bind('rr',v=>D.R=v,v=>fx(v)+' Ω');bind('jj',v=>D.J=v,v=>v+' kg·mm²');
+$('bPol').onclick=()=>D.pol=-D.pol;
+const U=['','rpm','°'],mi=()=>Math.max(D.mode-1,0);
+bind('ref',v=>D.ref=v,v=>D.mode?fx(v/100*(D.mode==1?3000:720),0)+' '+U[D.mode]:'solo en lazo cerrado');
+bind('kp',v=>D.kp=v,v=>fx(v*SC.kp[mi()],4)+(D.mode==2?' V/°':' V/rpm'));
+bind('ki',v=>D.ki=v,v=>fx(v*SC.ki[mi()],3)+(D.mode==2?' V/(°·s)':' V/(rpm·s)'));
+bind('kd',v=>D.kd=v,v=>fx(v*SC.kd[mi()],5)+(D.mode==2?' V·s/°':' V·s/rpm'));
+$('sqw').onchange=e=>D.sqw=e.target.checked;
+$('dst').onchange=e=>D.dst=e.target.checked;bind('dl',v=>D.dl=v,v=>v+' mN·m');$('bMr').onclick=mrst;
+const AT0='Auto-sintonía (relé + Ziegler-Nichols)';
+$('bAt').onclick=()=>{if(D.at){D.at=null;D.u=0;$('bAt').textContent=AT0;$('atm').textContent='Auto-sintonía cancelada.';return}
+ if(!D.mode){$('atm').textContent='Elige primero PID de velocidad o PID de posición.';return}
+ const m=D.mode-1,res=m?360/D.cpr:60/(D.cpr*4*TS);D.at={d:(m?.1:.3)*D.V,eps:Math.max(res,m?.2:1),r:null,sg:1,T:[],P:[],pk:0,n:0};D.ig=0;D.sqw=false;D.dst=false;$('sqw').checked=false;$('dst').checked=false;
+ $('atm').textContent='Auto-sintonía en curso: el motor oscila alrededor de la consigna con un relé de ±'+fx(D.at.d,1)+' V. Espera unos segundos.';$('bAt').textContent='Cancelar auto-sintonía'};
+$('enc').onchange=e=>{D.cpr=+e.target.value;D.ch=[0,0,0,0].fill(CNT())};
+$('cm').onchange=e=>{D.mode=+e.target.value;D.at=null;mrst();$('bAt').textContent=AT0;D.u=0;D.ig=0;D.pm=0;D.hist=[];D.ch=[0,0,0,0].fill(CNT());const P=[[50,12,2,0],[50,50,0,40]][D.mode-1];if(P)['ref','kp','ki','kd'].forEach((id,j)=>$(id).value=P[j]);['ref','kp','ki','kd'].forEach(id=>$(id).oninput())};
+const hd=v=>()=>D.hold=v;$('bHold').onpointerdown=hd(true);['onpointerup','onpointerleave','onpointercancel'].forEach(e=>$('bHold')[e]=hd(false));
+$('bRst2').onclick=()=>{D.i=0;D.w=0;D.th=0;D.u=0;D.ig=0;D.pm=0;D.ch=[0,0,0,0];D.hist=[]};
+function arrow(x,x1,y1,x2,y2){x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();const a=Math.atan2(y2-y1,x2-x1);x.beginPath();x.moveTo(x2,y2);x.lineTo(x2-8*Math.cos(a-.4),y2-8*Math.sin(a-.4));x.lineTo(x2-8*Math.cos(a+.4),y2-8*Math.sin(a+.4));x.closePath();x.fill()}
+function drawD(){const c=$('cd');if(!c.clientWidth)return;const x=fit(c,400,300),cx=200,cy=150,r=64;
+ x.fillStyle=C['--nc'];x.fillRect(20,50,70,200);x.fillStyle=C['--sc'];x.fillRect(310,50,70,200);
+ x.fillStyle='#fff';x.font='bold 26px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText('N',55,150);x.fillText('S',345,150);
+ x.strokeStyle=C['--mut'];x.fillStyle=C['--mut'];x.lineWidth=1.5;[100,150,200].forEach(y=>arrow(x,95,y,300,y));x.font='13px system-ui';x.fillText('B',200,86);
+ x.lineWidth=3;x.strokeStyle=C['--tx'];x.beginPath();x.arc(cx,cy,r,0,TAU);x.fillStyle=C['--card'];x.fill();x.stroke();
+ const s=Math.sign(D.i)||0;
+ for(let q=0;q<2;q++){const ph=D.th+q*Math.PI,px=cx+r*Math.cos(ph),py=cy-r*Math.sin(ph),cs=s*(Math.cos(ph)>0?1:-1);
+  if(q==0){x.strokeStyle=C['--tx'];x.lineWidth=3;x.beginPath();x.moveTo(px,py);x.lineTo(cx+r*Math.cos(ph+Math.PI),cy-r*Math.sin(ph+Math.PI));x.stroke()}
+  x.beginPath();x.arc(px,py,12,0,TAU);x.fillStyle=C['--on'];x.fill();x.strokeStyle='#000';x.lineWidth=1.5;x.stroke();x.fillStyle='#000';
+  if(cs>0){x.beginPath();x.arc(px,py,3.5,0,TAU);x.fill()}else if(cs<0){x.beginPath();x.moveTo(px-5,py-5);x.lineTo(px+5,py+5);x.moveTo(px+5,py-5);x.lineTo(px-5,py+5);x.stroke()}
+  if(cs){const len=16+Math.min(40,Math.abs(D.i)*6);x.strokeStyle=x.fillStyle=C['--ac'];x.lineWidth=2.5;arrow(x,px,py,px,py-cs*len)}}
+ x.fillStyle=C['--mut'];x.font='12px system-ui';x.textAlign='left';x.fillText('⊙ sale   ⊗ entra   flecha roja: fuerza sobre el conductor',20,284);
+ const cy2=D.th/TAU*D.cpr/4,fr=v=>v-Math.floor(v);[['A',fr(cy2)<.5],['B',fr(cy2-.25)<.5]].forEach(([n,on],j)=>{x.fillStyle=on?C['--on']:C['--bd'];x.fillRect(20+j*70,14,14,14);x.fillStyle=C['--mut'];x.fillText('Canal '+n,38+j*70,22)})}
+function drawW(){const c=$('cpw');if(!c.clientWidth)return;const x=fit(c,400,70),T=1,V=vm(),du=D.V>0?Math.min(1,Math.abs(V)/D.V):0,pl=V>=0?1:-1;x.strokeStyle=C['--a2'];x.lineWidth=2.5;x.beginPath();
+ for(let k=0;k<4;k++){const x0=20+k*90,hi=pl>0?12:52,lo=pl>0?52:12;x.moveTo(x0,lo);x.lineTo(x0,hi);x.lineTo(x0+90*du,hi);x.lineTo(x0+90*du,lo);x.lineTo(x0+90,lo)}x.stroke();
+ x.fillStyle=C['--mut'];x.font='12px system-ui';x.fillText('Vs = '+fx(D.V)+' V, duty '+Math.round(du*100)+' %'+(D.mode?' (calculado por el PID)':''),20,66)}
+function drawP(){const c=$('cp');if(!c.clientWidth)return;const x=fit(c,400,170),H=D.hist;const cl=D.mode>0;let mr=1,mi=.5;H.forEach(p=>{if(cl){mr=Math.max(mr,Math.abs(p.y),Math.abs(p.s));mi=Math.max(mi,Math.abs(p.u))}else{mr=Math.max(mr,Math.abs(p.r));mi=Math.max(mi,Math.abs(p.i))}});
+ const mid=88,hh=62;x.strokeStyle=C['--bd'];x.lineWidth=1;x.beginPath();x.moveTo(8,mid);x.lineTo(392,mid);x.stroke();
+ (cl?[['s',C['--tx'],mr],['y',C['--a2'],mr],['u',C['--ac'],mi]]:[['r',C['--a2'],mr],['i',C['--ac'],mi]]).forEach(([k,cc,m])=>{x.beginPath();x.setLineDash(k=='s'?[5,4]:[]);x.strokeStyle=cc;x.lineWidth=2;H.forEach((p,j)=>{const px=8+(p.t-(D.t-5))/5*384,py=mid-p[k]/m*hh;j?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
+ x.font='12px system-ui';x.textAlign='left';x.fillStyle=C['--a2'];x.fillText(cl?(D.mode==1?'azul: rpm medidas, punteada: consigna, máx. '+Math.round(mr)+' rpm':'azul: posición medida, punteada: consigna, máx. '+Math.round(mr)+'°'):'velocidad, máx. '+Math.round(mr)+' rpm',10,14);x.fillStyle=C['--ac'];x.fillText(cl?'voltaje de control u, máx. '+fx(mi,1)+' V':'corriente, máx. '+fx(mi,1)+' A',10,160)}
+function drawQ(){const c=$('cq');if(!c.clientWidth)return;const x=fit(c,400,200),X=24/K*60/TAU,Y=K*24/D.R*1000,px=v=>44+v/X*340,py=v=>172-v/Y*150,V=Math.abs(vm());
+ x.strokeStyle=C['--mut'];x.lineWidth=1.5;x.beginPath();x.moveTo(44,14);x.lineTo(44,172);x.lineTo(388,172);x.stroke();
+ x.font='11px system-ui';x.fillStyle=C['--mut'];x.textAlign='left';x.fillText('par (mN·m), máx. '+Math.round(Y),48,12);x.textAlign='right';x.fillText('velocidad (rpm), máx. '+Math.round(X),388,192);
+ x.strokeStyle=C['--a2'];x.lineWidth=2.5;x.beginPath();x.moveTo(px(0),py(K*V/D.R*1000));x.lineTo(px(V/K*60/TAU),py(0));x.stroke();
+ x.setLineDash([5,4]);x.strokeStyle=C['--mut'];x.lineWidth=2;x.beginPath();x.moveTo(px(0),py(TLe()));x.lineTo(px(X),py(TLe()));x.stroke();x.setLineDash([]);
+ x.fillStyle=C['--ac'];x.beginPath();x.arc(px(Math.abs(D.w*60/TAU)),py(Math.min(Y,Math.abs(K*D.i*1000))),6,0,TAU);x.fill()}
+function infoD(){const V=vm(),T=K*D.i,Pe=V*D.i,Pm=T*D.w;
+ $('d1').textContent=Math.round(D.w*60/TAU)+' rpm';$('d2').textContent=fx(D.i,2)+' A';$('d3').textContent=fx(T*1000,1)+' mN·m';
+ $('d4').textContent=fx(K*D.w,2)+' V';$('d8').textContent=fx(V,1)+' V';$('d5').textContent=fx(Pe,1)+' W';$('d6').textContent=fx(Pm,1)+' W';
+ $('d7').textContent=Pe>.05&&Pm>0?Math.round(Pm/Pe*100)+' %':'0 %';
+ $('d9').textContent=CNT();const un=D.mode==1?' rpm':'°',dg=D.mode==1?0:1;$('d10').textContent=D.mode?fx(D.ym,dg)+un:'—';$('d11').textContent=D.mode?fx(D.e,dg)+un:'—';$('d12').textContent=D.mode?fx(D.iae,D.mode==1?0:1):'—';$('d13').textContent=D.mode?fx(D.pk,dg)+un:'—';$('d14').textContent=fx(TLe(),0)+' mN·m';$('d15').textContent=D.mode?fx(D.tm,1)+' s':'—'}
+
+/* ---------- tabla comparativa ---------- */
+function mrst(){D.iae=0;D.pk=0;D.tm=0;D.ue=0}
+let RT=[];try{RT=JSON.parse(localStorage.getItem('mc4012rt')||'[]')}catch(e){}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function rtDraw(){const best={};RT.forEach(r=>{if(best[r.m]==null||r.is<best[r.m])best[r.m]=r.is});
+ $('rt').innerHTML=RT.map((r,j)=>'<tr><td>'+(j+1)+'</td><td>'+esc(r.n)+'</td><td>'+esc(r.mo)+'</td><td>'+esc(r.kp)+'</td><td>'+esc(r.ki)+'</td><td>'+esc(r.kd)+'</td><td>'+r.en+'</td><td>'+esc(r.cd)+'</td><td>'+fx(r.t,1)+'</td><td>'+fx(r.i,1)+'</td><td>'+(r.is==best[r.m]?'<b>'+fx(r.is,2)+'</b>':fx(r.is,2))+'</td><td>'+fx(r.p,1)+'</td><td>'+fx(r.u,2)+'</td></tr>').join('');
+ try{localStorage.setItem('mc4012rt',JSON.stringify(RT))}catch(e){}}
+$('bSv').onclick=()=>{if(!D.mode||D.tm<1){$('rtm').textContent='Para guardar, usa un PID y deja correr la prueba al menos 1 s después de reiniciar las métricas.';return}
+ const ld=D.dst?'carga '+D.TL+' + '+D.dl+' mN·m':'carga '+D.TL+' mN·m';
+ RT.push({n:$('tn').value.trim()||'Prueba '+(RT.length+1),m:D.mode,mo:D.mode==1?'PID velocidad':'PID posición',kp:$('kpv').textContent,ki:$('kiv').textContent,kd:$('kdv').textContent,en:D.cpr,cd:(D.sqw?'consigna cuadrada':'consigna '+$('refv').textContent)+', '+ld,t:D.tm,i:D.iae,is:D.iae/D.tm,p:D.pk,u:D.ue/D.tm});
+ $('tn').value='';$('rtm').textContent='Prueba guardada'+(D.tm<12?' (duró menos de 12 s: cuidado al comparar con pruebas más largas).':'.');rtDraw()};
+$('bClr').onclick=()=>{RT=[];$('csv').style.display='none';$('rtm').textContent='Tabla borrada.';rtDraw()};
+$('bCsv').onclick=()=>{if(!RT.length){$('rtm').textContent='No hay pruebas guardadas.';return}
+ const q=s=>'"'+String(s).replace(/"/g,'""')+'"',csv=['#,Prueba,Modo,Kp,Ki,Kd,Encoder (cuentas/rev),Condiciones,t (s),IAE,IAE/s,Pico |e|,|u| medio (V)'].concat(RT.map((r,j)=>[j+1,q(r.n),q(r.mo),q(r.kp),q(r.ki),q(r.kd),r.en,q(r.cd),r.t.toFixed(1),r.i.toFixed(2),r.is.toFixed(3),r.p.toFixed(2),r.u.toFixed(3)].join(','))).join('\n'),ta=$('csv');
+ ta.value=csv;ta.style.display='block';ta.select();const fb=()=>$('rtm').textContent='Copia el texto de abajo con Ctrl+C.';
+ try{navigator.clipboard.writeText(csv).then(()=>$('rtm').textContent='CSV copiado al portapapeles.',fb)}catch(e){fb()}};
+rtDraw();
+/* ---------- bucle ---------- */
+rstS();buildTb();
+let last=performance.now();
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;col();
+ if(tab=='st'){physS(dt);drawS();drawT();infoS()}else{physS(dt);physD(dt);drawD();drawW();drawP();drawQ();infoD()}
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
